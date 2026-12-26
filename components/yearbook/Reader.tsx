@@ -1,11 +1,12 @@
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Maximize, Minimize, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { pageTurn, type BookPage } from "./pageTurn";
 import styles from "./Reader.module.css";
 
 type ReaderProps = {
-  pages: string[];
+  pages: BookPage[];
   start: number;
   onClose: () => void;
 };
@@ -20,31 +21,87 @@ export default function Reader({ pages, start, onClose }: ReaderProps) {
   const [zoom, setZoom] = useState(false);
   const [sound, setSound] = useState(false);
   const [full, setFull] = useState(false);
-  const [turn, setTurn] = useState(0);
+  const layer = useRef<HTMLDivElement>(null);
+  const motion = useRef<ReturnType<typeof pageTurn> | null>(null);
+  const drag = useRef<{ x: number; width: number; target: number; distance: number } | null>(null);
+  const nearby = useRef(new Map<string, HTMLImageElement>());
   const frame = useRef<HTMLDivElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
-  const touch = useRef(0);
 
   useEffect(() => {
     const media = window.matchMedia(wideScreen);
-    const resize = () => setSpread(media.matches);
+    const resize = () => {
+      motion.current?.clear();
+      drag.current = null;
+      setSpread(media.matches);
+    };
     const fullscreen = () => setFull(!!document.fullscreenElement);
     media.addEventListener("change", resize);
     document.addEventListener("fullscreenchange", fullscreen);
     return () => {
+      motion.current?.clear();
       media.removeEventListener("change", resize);
       document.removeEventListener("fullscreenchange", fullscreen);
     };
   }, []);
 
   // The front cover stands alone. Inside, even pages are on the left.
-  const first = spread && page > 1 ? page - page % 2 : page;
+  const spreadStart = (n: number) => spread && n > 1 ? n - n % 2 : n;
+  const first = spreadStart(page);
   const last = spread && first > 1 ? Math.min(first + 1, pages.length) : first;
   const label = first === last ? `${first}` : `${first}–${last}`;
 
-  function go(target: number) {
-    if (target < 1 || target > pages.length || (target >= first && target <= last)) return;
-    setTurn(target > last ? last : first);
+  useEffect(() => {
+    window.history.replaceState(null, "", `#page-${page}`);
+  }, [page]);
+
+  // Keep only the adjacent spreads warm. Skip the visible pages, which load at normal priority.
+  useEffect(() => {
+    const step = spread ? 2 : 1;
+    const neighbors = pages.slice(Math.max(0, first - step - 1), first - 1)
+      .concat(pages.slice(last, last + step)).map(page => page.src);
+    const images = nearby.current;
+    for (const src of images.keys()) {
+      if (!neighbors.includes(src)) images.delete(src);
+    }
+    for (const src of neighbors) {
+      if (images.has(src)) continue;
+      const image = new window.Image();
+      image.fetchPriority = "low";
+      image.src = src;
+      images.set(src, image);
+      // The thumbnail stays visible if a full-size image is slow or unavailable.
+      void image.decode().catch(() => {});
+    }
+  }, [first, last, pages, spread]);
+
+  function begin(target: number) {
+    motion.current?.clear();
+    if (layer.current && !zoom && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      motion.current = pageTurn(layer.current, pages, first, spreadStart(target), spread);
+    } else {
+      motion.current = null;
+    }
+  }
+
+  function go(target: number, animate = true) {
+    if (target < 1 || target > pages.length || target === page) return;
+    if (target >= first && target <= last) {
+      setPage(target);
+      return;
+    }
+    const adjacent = target === first - 1 || target === last + 1;
+    const turn = motion.current;
+    if (!animate || !adjacent) {
+      turn?.clear();
+    } else if (turn?.active && turn.to === first && turn.from === spreadStart(target)) {
+      // A quick second tap can close a half-open cover without jumping to the end.
+      turn.settle(false);
+    } else {
+      if (drag.current?.target !== target) begin(target);
+      motion.current?.settle(true);
+    }
+    drag.current = null;
     setPage(target);
     setZoom(false);
     if (sound && audio.current) {
@@ -56,10 +113,53 @@ export default function Reader({ pages, start, onClose }: ReaderProps) {
   function previous() { go(first - 1); }
   function next() { go(last + 1); }
 
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (!gesture || !event.isPrimary) return;
+    const delta = event.clientX - gesture.x;
+    if (!gesture.target) {
+      if (Math.abs(delta) < 8) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      gesture.target = delta < 0 ? last + 1 : first - 1;
+      if (gesture.target < 1 || gesture.target > pages.length) {
+        drag.current = null;
+        return;
+      }
+      begin(gesture.target);
+    }
+    gesture.distance = Math.max(0, delta * (gesture.target > last ? -1 : 1));
+    motion.current?.seek(Math.min(1, gesture.distance / gesture.width));
+  }
+
+  function release(event: PointerEvent<HTMLDivElement>) {
+    // Capturing a touch on the stage releases the original image's implicit capture.
+    if (event.type === "lostpointercapture" && event.target !== event.currentTarget) return;
+    const gesture = drag.current;
+    if (!gesture || !event.isPrimary) return;
+    if (gesture.target) {
+      if (event.type === "pointerup" && gesture.distance >= Math.min(72, gesture.width * .18)) {
+        go(gesture.target);
+      } else {
+        motion.current?.settle(false);
+      }
+    }
+    drag.current = null;
+  }
+
+  function tapPage(event: React.MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const leftHalf = event.clientX < rect.left + rect.width / 2;
+    if (first === pages.length || (first > 1 && leftHalf)) previous();
+    else next();
+  }
+
   function pageImage(number: number) {
+    const { src, full, thumbnail } = pages[number - 1];
+    const preview = zoom && src !== full ? src : thumbnail;
     return (
-      <Image src={`${pages[number - 1]}.webp`} alt={`Page ${number}`} width={1450} height={2052}
-        unoptimized loading="eager" draggable={false} className="size-full" />
+      <Image key={number} src={zoom ? full : src} alt={`Page ${number}`} width={1450} height={2052}
+        unoptimized loading="eager" draggable={false} className="size-full bg-cover"
+        style={{ backgroundImage: `url("${preview}")` }} />
     );
   }
 
@@ -91,7 +191,10 @@ export default function Reader({ pages, start, onClose }: ReaderProps) {
               {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
             </button>
             <audio ref={audio} src="/yearbook/turn.wav" preload="none" />
-            <button className={control} aria-label={zoom ? "Zoom out" : "Zoom in"} onClick={() => setZoom(!zoom)}>
+            <button className={control} aria-label={zoom ? "Zoom out" : "Zoom in"} onClick={() => {
+                motion.current?.clear();
+                setZoom(!zoom);
+              }}>
               {zoom ? <ZoomOut size={19} /> : <ZoomIn size={19} />}
             </button>
             {document.fullscreenEnabled && (
@@ -102,30 +205,27 @@ export default function Reader({ pages, start, onClose }: ReaderProps) {
             )}
             <DialogClose aria-label="Close yearbook" className={control}><X size={22} /></DialogClose>
           </div>
-          <div className={styles.stage}
-            onTouchStart={e => { touch.current = e.touches[0].clientX; }}
-            onTouchEnd={e => {
-              const delta = e.changedTouches[0].clientX - touch.current;
-              if (zoom || Math.abs(delta) < 50) return;
-              if (delta < 0) next();
-              else previous();
+          <div
+            className={styles.stage}
+            onPointerDown={event => {
+              if (zoom || !event.isPrimary || event.button !== 0 || !layer.current) return;
+              drag.current = { x: event.clientX, width: layer.current.clientWidth, target: 0, distance: 0 };
             }}
+            onPointerMove={move}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={release}
           >
-            <div key={first} className={styles.viewport} data-zoom={zoom}>
+            <div className={styles.viewport} data-zoom={zoom} data-wide={spread}>
+              <div ref={layer} aria-hidden="true" className={styles.turn} />
               <div className={styles.book} data-spread={first !== last}>
                 {first === last ? (
-                  <button tabIndex={-1} aria-label={first === 1 ? "Turn cover" : "Turn back"}
-                    onClick={first === 1 ? next : previous}>{pageImage(first)}</button>
+                  <button tabIndex={-1} aria-label={first === 1 ? "Turn cover" : "Turn page"}
+                    onClick={tapPage}>{pageImage(first)}</button>
                 ) : (
                   <>
                     <button tabIndex={-1} aria-label={`Page ${first}, turn back`} onClick={previous}>{pageImage(first)}</button>
                     <button tabIndex={-1} aria-label={`Page ${last}, turn forward`} onClick={next}>{pageImage(last)}</button>
-                    {!zoom && turn > 1 && turn < pages.length && (
-                      <div aria-hidden="true" className={styles.sheet} data-forward={turn < first}>
-                        {pageImage(turn)}
-                        {pageImage(turn < first ? first : last)}
-                      </div>
-                    )}
                   </>
                 )}
               </div>
@@ -139,7 +239,7 @@ export default function Reader({ pages, start, onClose }: ReaderProps) {
               {label} <span className="text-mist">/ {pages.length}</span>
             </span>
             <input type="range" aria-label="Go to page" min={1} max={pages.length} value={page}
-              onChange={e => go(e.currentTarget.valueAsNumber)}
+              onChange={e => go(e.currentTarget.valueAsNumber, false)}
               className="h-10 w-1/3 max-w-sm cursor-pointer accent-pbgreen" />
             <button aria-label="Next page" disabled={last === pages.length} className={control} onClick={next}>
               <ChevronRight size={23} />

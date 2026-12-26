@@ -40,3 +40,72 @@ test("opens a thumbnail directly and serves the yearbook PDF", async ({ page, re
   await reader.getByRole("button", { name: "Close yearbook" }).click();
   await expect(reader).toBeHidden();
 });
+
+test("the cover follows a drag, snaps back, and opens to the first inside page", async ({ page }) => {
+  await page.goto("/yearbook#page-1");
+  const reader = page.getByRole("dialog");
+  const cover = reader.getByAltText("Page 1");
+  await expect(cover).toBeVisible();
+  const box = (await cover.boundingBox())!;
+  const x = box.x + box.width * .9;
+  const y = box.y + box.height / 2;
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 20, y, { steps: 3 });
+  const turns = () => reader.locator('div[aria-hidden="true"] [style*="rotateY"]').count();
+  await expect.poll(turns).toBeGreaterThan(0);
+  await expect(page).toHaveURL(/#page-1$/);
+  await page.mouse.up();
+  await expect.poll(turns).toBe(0);
+  await expect(cover).toBeVisible();
+
+  await page.mouse.down();
+  await page.mouse.move(x - box.width * .6, y, { steps: 6 });
+  await expect.poll(turns).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#page-2$/);
+  await expect.poll(turns).toBe(0);
+  await expect(reader.getByAltText("Page 2")).toBeVisible();
+  await reader.press("ArrowLeft");
+  await expect(page).toHaveURL(/#page-1$/);
+  await expect.poll(turns).toBe(0);
+  await expect(cover).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/yearbook$/);
+});
+
+test("reduced motion skips the animation and rapid navigation keeps the requested page", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/yearbook#page-12");
+  const reader = page.getByRole("dialog");
+  await expect(reader.getByAltText("Page 12")).toBeVisible();
+  await reader.press("Home");
+  await reader.press("ArrowRight");
+  await expect(reader.getByAltText("Page 2")).toBeVisible();
+  await expect(page).toHaveURL(/#page-2$/);
+  await expect(reader.locator("[aria-hidden=true] [style*='background-image']")).toHaveCount(0);
+  await reader.press("End");
+  await expect(reader.getByAltText("Page 20")).toBeVisible();
+});
+
+test("preloads the inside cover and reverses a turn on a second tap", async ({ page }) => {
+  const fetched = new Set<string>();
+  page.on("request", request => {
+    const file = new URL(request.url()).pathname.match(/^\/yearbook\/(\d+)\.webp$/);
+    if (file) fetched.add(file[1]);
+  });
+  await page.goto("/yearbook#page-1");
+  const dialog = page.getByRole("dialog");
+  await expect.poll(() => fetched.has("2")).toBe(true);
+  expect(fetched.has("1")).toBe(false);
+  expect(fetched.has("4")).toBe(false);
+  await dialog.getByRole("button", { name: "Next page" }).click();
+  await dialog.getByRole("button", { name: "Previous page" }).click();
+  await expect(page).toHaveURL(/#page-1$/);
+  await expect(dialog.getByAltText("Page 1")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  expect(fetched.has("1")).toBe(false);
+  await dialog.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(() => fetched.has("1")).toBe(true);
+});

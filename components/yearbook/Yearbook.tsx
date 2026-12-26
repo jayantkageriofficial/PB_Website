@@ -1,17 +1,38 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Download } from "lucide-react";
-import Reader from "./Reader";
 import styles from "./Yearbook.module.css";
 
-const pages = Array.from({ length: 20 }, (_, i) => `/yearbook/${i + 1}`);
+const loadReader = () => import("./Reader");
+const Reader = dynamic(loadReader, { ssr: false });
+const pages = Array.from({ length: 20 }, (_, i) => {
+  const base = `/yearbook/${i + 1}`;
+  const full = `${base}.webp`;
+  return { src: i === 0 ? "/yearbook/cover.webp" : full, full, thumbnail: `${base}-sm.webp` };
+});
 const pdf = "/yearbook/pointblank-yearbook-2026.pdf";
 
 export default function Yearbook() {
   const [start, setStart] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function readLink() {
+      const n = Number(/^#page-([1-9]\d*)$/.exec(window.location.hash)?.[1]);
+      setStart(n <= pages.length ? n : null);
+    }
+    readLink();
+    window.addEventListener("hashchange", readLink);
+    return () => window.removeEventListener("hashchange", readLink);
+  }, []);
+
+  function close() {
+    setStart(null);
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
 
   function browse(direction: number) {
     const row = strip.current;
@@ -29,7 +50,8 @@ export default function Yearbook() {
                 Meet the Class of 2026 and revisit a year of talks, hackathons, and open source at Point Blank.
               </p>
               <div className={styles.actions}>
-                <button onClick={() => setStart(1)} className="btn btn-green">
+                <button onPointerEnter={loadReader} onFocus={loadReader}
+                  onClick={() => setStart(1)} className="btn btn-green">
                   <BookOpen size={18} /> Read yearbook
                 </button>
                 <a href={pdf} download className="btn btn-line">
@@ -37,12 +59,13 @@ export default function Yearbook() {
                 </a>
               </div>
             </div>
-            <button className={styles.cover} aria-label="Open yearbook cover" onClick={() => setStart(1)}>
+            <button className={styles.cover} aria-label="Open yearbook cover"
+              onPointerEnter={loadReader} onFocus={loadReader} onClick={() => setStart(1)}>
               <Image
-                src={`${pages[0]}.webp`}
+                src={pages[0].src}
                 alt="Point Blank Yearbook 2026 cover"
-                width={1200}
-                height={1699}
+                width={760}
+                height={1076}
                 unoptimized
                 loading="eager"
                 fetchPriority="high"
@@ -66,17 +89,17 @@ export default function Yearbook() {
           </div>
         </div>
         <div ref={strip} className={styles.strip} data-lenis-prevent>
-          {pages.map((src, i) => (
-            <button key={src} onClick={() => setStart(i + 1)} aria-label={`Open page ${i + 1}`}
+          {pages.map(({ thumbnail }, i) => (
+            <button key={thumbnail} onClick={() => setStart(i + 1)} aria-label={`Open page ${i + 1}`}
               className="group cursor-pointer snap-start text-center text-xs tabular-nums text-mist hover:text-pbgreen">
-              <Image src={`${src}-sm.webp`} alt="" unoptimized width={340} height={481}
+              <Image src={thumbnail} alt="" unoptimized width={260} height={368}
                 className="mb-3 w-full border border-white/15 transition-colors group-hover:border-pbgreen" />
-              {String(i + 1).padStart(2, "0")}
+              {i + 1}
             </button>
           ))}
         </div>
       </section>
-      {start !== null && <Reader pages={pages} start={start} onClose={() => setStart(null)} />}
+      {start !== null && <Reader key={start} pages={pages} start={start} onClose={close} />}
     </main>
   );
 }

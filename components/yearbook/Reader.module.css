@@ -13,22 +13,23 @@
 }
 
 .viewport {
+  --width: min(96cqw, 67.8cqh);
   display: grid;
   place-items: center;
   height: 100%;
   padding: 2cqh 2cqw;
   touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 
 .book {
-  --width: min(96cqw, 67.8cqh);
   position: relative;
   display: flex;
-  perspective: 1800px;
+  grid-area: 1 / 1;
   box-shadow: 0 12px 32px #0009;
 }
 
-.book[data-spread="true"] {
+.viewport[data-wide="true"] {
   --width: min(48cqw, 67.8cqh);
 }
 
@@ -60,34 +61,60 @@
   background: linear-gradient(90deg, transparent, #0001 33%, #0005 49.8%, #0003 50%, transparent);
 }
 
-.sheet { display: none; }
+.viewport[data-zoom="false"] { overflow: clip; }
+.book button:active { cursor: grabbing; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .sheet {
-    display: block;
-    position: absolute;
-    inset: 0 50% 0 0;
-    pointer-events: none;
-    transform-origin: right;
-    transform-style: preserve-3d;
-    animation: turn .5s ease-in-out forwards;
-  }
-  .sheet[data-forward="true"] {
-    inset: 0 0 0 50%;
-    transform-origin: left;
-    animation-name: turn-forward;
-  }
-  .sheet img {
-    position: absolute;
-    inset: 0;
-    backface-visibility: hidden;
-  }
-  .sheet img + img { transform: rotateY(180deg); }
-
-  @keyframes turn {
-    to { transform: rotateY(180deg); }
-  }
-  @keyframes turn-forward {
-    to { transform: rotateY(-180deg); }
-  }
+/* The closed book and the open spread use the same page size. Only the spine moves. */
+.turn {
+  grid-area: 1 / 1;
+  width: var(--width);
+  aspect-ratio: 1200 / 1699;
+  perspective: calc(9 * var(--width));
+  perspective-origin: left center;
+  pointer-events: none;
+  transform: translateX(50%);
 }
+
+.turn:not(:empty) + .book { opacity: 0; }
+
+.spine, .left, .right, .shadow, .slice, .face, .back {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+}
+
+.spine, .slice {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.left { transform: translateX(-100%); }
+
+.left, .right {
+  box-shadow: 0 12px 32px #0009;
+}
+
+.left::after, .right::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to left, #0004, transparent 16%);
+}
+
+.right::after { transform: scaleX(-1); }
+
+.shadow {
+  transform-origin: left;
+  background: linear-gradient(to right, #000d, transparent);
+}
+
+.slice {
+  transform-origin: left;
+}
+
+.face, .back {
+  background-size: var(--width) 100%;
+  backface-visibility: hidden;
+}
+
+.back { transform: rotateY(180deg); }
