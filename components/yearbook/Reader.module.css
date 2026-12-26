@@ -1,0 +1,93 @@
+.reader {
+  display: grid;
+  grid-template-rows: 60px minmax(0, 1fr) 64px;
+  height: 100dvh;
+  background: var(--color-ink);
+}
+
+.stage {
+  container-type: size;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(#252925, var(--color-surface) 78%);
+}
+
+.viewport {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 2cqh 2cqw;
+  touch-action: pan-y pinch-zoom;
+}
+
+.book {
+  --width: min(96cqw, 67.8cqh);
+  position: relative;
+  display: flex;
+  perspective: 1800px;
+  box-shadow: 0 12px 32px #0009;
+}
+
+.book[data-spread="true"] {
+  --width: min(48cqw, 67.8cqh);
+}
+
+.book button {
+  cursor: pointer;
+  width: var(--width);
+  aspect-ratio: 1200 / 1699;
+}
+
+.viewport[data-zoom="true"] {
+  width: max-content;
+  height: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  touch-action: auto;
+}
+
+.viewport[data-zoom="true"] .book {
+  --width: max(85cqw, 110cqh);
+}
+
+.viewport[data-zoom="true"] button { pointer-events: none; }
+
+.book[data-spread="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 42%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, #0001 33%, #0005 49.8%, #0003 50%, transparent);
+}
+
+.sheet { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    display: block;
+    position: absolute;
+    inset: 0 50% 0 0;
+    pointer-events: none;
+    transform-origin: right;
+    transform-style: preserve-3d;
+    animation: turn .5s ease-in-out forwards;
+  }
+  .sheet[data-forward="true"] {
+    inset: 0 0 0 50%;
+    transform-origin: left;
+    animation-name: turn-forward;
+  }
+  .sheet img {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+  }
+  .sheet img + img { transform: rotateY(180deg); }
+
+  @keyframes turn {
+    to { transform: rotateY(180deg); }
+  }
+  @keyframes turn-forward {
+    to { transform: rotateY(-180deg); }
+  }
+}

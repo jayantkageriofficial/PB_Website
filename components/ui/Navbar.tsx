@@ -22,6 +22,7 @@ const pages: { name: string; href: string; ext?: boolean; zone?: boolean }[] = [
   { name: "Lore", href: "/lore" },
   { name: "Talks", href: "/talks" },
   { name: "Hustle", href: "/hustle" },
+  { name: "Yearbook", href: "/yearbook" },
   { name: "GitHub", href: LINKS.github, ext: true },
 ];
 

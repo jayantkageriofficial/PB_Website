@@ -1,7 +1,7 @@
 import { expect, hasDatabase, NEEDS_DATABASE, test } from "./support";
 
 const GROUPS = {
-  Community: [["Members", "/members"], ["Events", "/events"], ["Lore", "/lore"], ["Talks", "/talks"]],
+  Community: [["Members", "/members"], ["Yearbook", "/yearbook"], ["Events", "/events"], ["Lore", "/lore"], ["Talks", "/talks"]],
   Work: [["OSS", "/oss"], ["Achievements", "/achievements"], ["Placements", "/placements"], ["Hustle Results", "/hustle"]],
   Elsewhere: [["Blog", "https://blog.pointblank.club"], ["GitHub", "https://github.com/pointblank-club"]],
   Social: [

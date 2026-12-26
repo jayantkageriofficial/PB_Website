@@ -14,6 +14,7 @@ const groups: { title: string; surface: string; links: FooterLink[] }[] = [
     surface: "footer_nav",
     links: [
       { name: "Members", href: "/members" },
+      { name: "Yearbook", href: "/yearbook" },
       { name: "Events", href: "/events" },
       { name: "Lore", href: "/lore" },
       { name: "Talks", href: "/talks" },

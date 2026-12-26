@@ -17,6 +17,7 @@ const ROUTES: { path: string; priority: number }[] = [
   { path: "/events", priority: 0.8 },
   { path: "/lore", priority: 0.8 },
   { path: "/members", priority: 0.8 },
+  { path: "/yearbook", priority: 0.8 },
   { path: "/achievements", priority: 0.8 },
   { path: "/talks", priority: 0.8 },
   { path: "/hustle", priority: 0.8 },

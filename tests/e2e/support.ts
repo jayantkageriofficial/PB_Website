@@ -33,6 +33,7 @@ export const PAGES = [
   { path: "/events", heading: "Events", db: true },
   { path: "/oss", heading: "Our Open Source Footprint", db: true },
   { path: "/members", heading: "Members", db: true },
+  { path: "/yearbook", heading: "Yearbook 2026", db: false },
   { path: "/achievements", heading: "We Build. We Ship. We Win.", db: true },
   { path: "/placements", heading: "We don't wait for campus.", db: false },
   { path: "/lore", heading: "Our Lore", db: true },
@@ -52,6 +53,7 @@ export const NAV_LINKS: readonly { name: string; href: string; db: boolean; zone
   { name: "Lore", href: "/lore", db: true },
   { name: "Talks", href: "/talks", db: true },
   { name: "Hustle", href: "/hustle", db: true },
+  { name: "Yearbook", href: "/yearbook", db: false },
   { name: "GitHub", href: "https://github.com/pointblank-club", db: false },
 ];
 
